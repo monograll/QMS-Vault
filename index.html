@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QMS Vault — Quantum-Safe Token &amp; Liquidity Locker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Space Grotesk', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { scroll-behavior: smooth; }
+  body {
+    background-color: #05070d;
+    background-image:
+      radial-gradient(900px 520px at 10% -10%, rgba(34, 211, 238, 0.16), transparent 60%),
+      radial-gradient(820px 520px at 92% 0%, rgba(217, 70, 239, 0.14), transparent 60%),
+      radial-gradient(760px 620px at 50% 115%, rgba(56, 189, 248, 0.09), transparent 60%);
+    background-attachment: fixed;
+  }
+  .grid-overlay {
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.07) 1px, transparent 1px);
+    background-size: 46px 46px;
+    -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000 5%, transparent 78%);
+    mask-image: radial-gradient(ellipse at 50% 0%, #000 5%, transparent 78%);
+  }
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+    50% { opacity: 0.75; box-shadow: 0 0 0 5px rgba(52, 211, 153, 0); }
+  }
+  .live-dot { animation: pulseDot 1.8s ease-in-out infinite; }
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-track { background: #05070d; }
+  ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; border: 2px solid #05070d; }
+  ::-webkit-scrollbar-thumb:hover { background: #0e7490; }
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+</style>
+</head>
+<body class="min-h-screen font-sans text-slate-200 antialiased selection:bg-cyan-400/30 selection:text-cyan-100">
+
+  <!-- Background layers -->
+  <div class="pointer-events-none fixed inset-0 -z-10 grid-overlay"></div>
+
+  <div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+
+    <!-- ============ HEADER ============ -->
+    <header class="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+      <div class="flex items-center gap-3">
+        <div class="relative grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-cyan-400/25 to-fuchsia-500/25 ring-1 ring-cyan-400/40 shadow-[0_0_30px_-6px_rgba(34,211,238,0.9)]">
+          <span class="font-mono text-xl font-bold text-cyan-300">Q</span>
+          <span class="absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/10"></span>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight text-white">
+            QMS <span class="bg-gradient-to-r from-cyan-300 to-fuchsia-400 bg-clip-text text-transparent">Vault</span>
+          </h1>
+          <p class="text-[10px] font-medium uppercase tracking-[0.22em] text-slate-500">
+            Quantum-Safe Token &amp; Liquidity Locker
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- Mode toggle -->
+        <div id="modeToggle" class="flex items-center gap-1 rounded-full border border-white/10 bg-slate-900/70 p-1 backdrop-blur">
+          <button data-mode="demo" type="button" class="rounded-full px-4 py-2 text-xs font-semibold transition">
+            Interactive Demo Mode
+          </button>
+          <button data-mode="web3" type="button" class="rounded-full px-4 py-2 text-xs font-semibold transition">
+            Web3 Wallet
+          </button>
+        </div>
+
+        <!-- Wallet chip -->
+        <div id="walletChip" class="hidden items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 font-mono text-[11px] font-semibold text-emerald-300">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 live-dot"></span>
+          <span id="walletAddress">0x0000…0000</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ============ STATS ============ -->
+    <section class="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <!-- TVL -->
+      <div class="relative overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.03] p-5 backdrop-blur">
+        <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/70 to-transparent"></div>
+        <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Total Value Locked</p>
+        <p id="tvl" class="mt-2 font-mono text-3xl font-bold tracking-tight text-cyan-300 drop-shadow-[0_0_18px_rgba(34,211,238,0.35)]">$0</p>
+        <p class="mt-1 text-[11px] text-slate-500">USD value across all vaults</p>
+      </div>
+
+      <!-- Active locks -->
+      <div class="relative overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.03] p-5 backdrop-blur">
+        <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-fuchsia-400/70 to-transparent"></div>
+        <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Active Locks</p>
+        <p id="activeLocks" class="mt-2 font-mono text-3xl font-bold tracking-tight text-fuchsia-300 drop-shadow-[0_0_18px_rgba(217,70,239,0.35)]">0</p>
+        <p class="mt-1 text-[11px] text-slate-500">QMS &amp; QWAP LP positions</p>
+      </div>
+
+      <!-- Network -->
+      <div class="relative overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.03] p-5 backdrop-blur">
+        <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/70 to-transparent"></div>
+        <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Network</p>
+        <p class="mt-2 flex items-center gap-2 text-xl font-bold text-slate-100">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 live-dot"></span>
+          QMS Testnet
+        </p>
+        <p class="mt-1 font-mono text-[11px] text-slate-500">Chain ID: 19480</p>
+      </div>
+    </section>
+
+    <!-- ============ MAIN GRID ============ -->
+    <div class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-3">
+
+      <!-- ---------- CREATE LOCK ---------- -->
+      <section class="lg:col-span-1">
+        <div class="relative overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.03] p-5 backdrop-blur">
+          <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent"></div>
+
+          <div class="mb-5 flex items-center justify-between">
+            <h2 class="text-sm font-bold uppercase tracking-[0.16em] text-slate-300">Create Lock</h2>
+            <span class="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-300">PQ-SECURE</span>
+          </div>
+
+          <form id="lockForm" class="space-y-4">
+            <!-- Asset -->
+            <div>
+              <label for="tokenSelect" class="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Asset</label>
+              <div class="relative">
+                <select id="tokenSelect"
+                  class="w-full appearance-none rounded-xl border border-white/10 bg-slate-900/80 px-4 py-3 pr-10 text-sm text-slate-100 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20">
+                  <option value="QMS">QMS — QMS Token</option>
+                  <option value="QWAP">QWAP-LP — QWAP Liquidity Token</option>
+                </select>
+                <svg class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- Amount -->
+            <div>
+              <label for="amountInput" class="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Amount</label>
+              <div class="relative">
+                <input id="amountInput" type="number" min="0" step="any" placeholder="0.00" autocomplete="off"
+                  class="w-full rounded-xl border border-white/10 bg-slate-900/80 px-4 py-3 pr-20 font-mono text-sm text-slate-100 placeholder-slate-600 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20" />
+                <span id="amountSuffix" class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] font-bold text-cyan-300/80">QMS</span>
+              </div>
+              <p id="amountUsd" class="mt-1.5 font-mono text-[11px] text-slate-500">≈ $0.00</p>
+            </div>
+
+            <!-- Duration -->
+            <div>
+              <label for="durationSelect" class="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Lock Duration</label>
+              <div class="relative">
+                <select id="durationSelect"
+                  class="w-full appearance-none rounded-xl border border-white/10 bg-slate-900/80 px-4 py-3 pr-10 text-sm text-slate-100 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20">
+                  <option value="7">7 days</option>
+                  <option value="30" selected>30 days</option>
+                  <option value="90">90 days</option>
+                  <option value="180">180 days</option>
+                  <option value="365">365 days</option>
+                </select>
+                <svg class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- Submit -->
+            <button type="submit"
+              class="w-full rounded-xl bg-gradient-to-r from-cyan-400 via-cyan-300 to-fuchsia-400 px-4 py-3 text-xs font-black uppercase tracking-[0.14em] text-slate-950 shadow-[0_0_32px_-8px_rgba(34,211,238,0.95)] transition hover:brightness-110 active:scale-[0.99]">
+              Create Lock
+            </button>
+          </form>
+
+          <!-- Web3 connect panel -->
+          <div id="web3Panel" class="mt-4 hidden rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[0.07] p-3">
+            <p class="text-[11px] leading-relaxed text-slate-400">
+              Web3 mode requires a wallet connection to <span class="font-semibold text-fuchsia-300">QMS Network</span> (Chain ID 19480).
+            </p>
+            <button id="connectBtn" type="button"
+              class="mt-2.5 w-full rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-300 transition hover:bg-cyan-400/20 hover:text-cyan-200">
+              Connect Wallet
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- ACTIVE LOCKS ---------- -->
+      <section class="lg:col-span-2">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-sm font-bold uppercase tracking-[0.16em] text-slate-300">Active Locks</h2>
+          <span id="lockCountBadge" class="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[10px] font-bold text-slate-400">0</span>
+        </div>
+
+        <div id="locksList" class="space-y-3"></div>
+
+        <p class="mt-5 text-center text-[10px] uppercase tracking-[0.18em] text-slate-600">
+          QMS Vault · post-quantum signatures (ML-DSA) · audited lockers
+        </p>
+      </section>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div id="toasts" class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2"></div>
+
+<script>
+  /* ============================================================
+     QMS VAULT — demo logic
+     ============================================================ */
+
+  const TOKENS = {
+    QMS:  { symbol: 'QMS',     price: 0.42,  tag: 'QMS' },
+    QWAP: { symbol: 'QWAP-LP', price: 12.80, tag: 'LP'  },
+  };
+
+  const DAY = 86400000;
+  const now = Date.now();
+
+  let locks = [
+    {
+      id: 'LK-7741',
+      token: 'QMS',
+      amount: 250000,
+      createdAt: now - 5 * DAY,
+      unlockAt: now + 1000 * 95,              // unlocks in ~1.5 min (для демо Withdraw)
+    },
+    {
+      id: 'LK-7742',
+      token: 'QWAP',
+      amount: 4800,
+      createdAt: now - 12 * DAY,
+      unlockAt: now + 41 * DAY + 1000 * 60 * 60 * 6 + 1000 * 60 * 37,
+    },
+  ];
+
+  let mode = 'demo';
+  let walletConnected = false;
+  const DEMO_WALLET = '0x7F3a9C2b41Ee8d5A0c7b6D2f19Ba3eE44c8D9c2';
+
+  /* ---------- helpers ---------- */
+  const pad = (n) => String(n).padStart(2, '0');
+
+  function fmtNum(n) {
+    return Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  }
+
+  function fmtUsd(n) {
+    return '$' + Number(n).toLocaleString('en-US', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    });
+  }
+
+  function formatDuration(ms) {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const d = Math.floor(total / 86400);
+    const h = Math.floor((total % 86400) / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return `${pad(d)}d ${pad(h)}h ${pad(m)}m ${pad(s)}s`;
+  }
+
+  function shortAddr(a) {
+    return a.slice(0, 6) + '…' + a.slice(-4);
+  }
+
+  function toast(msg, kind = 'ok') {
+    const wrap = document.getElementById('toasts');
+    const el = document.createElement('div');
+    const tone = kind === 'warn'
+      ? 'border-amber-400/40 text-amber-200 shadow-[0_0_30px_-10px_rgba(251,191,36,0.8)]'
+      : 'border-cyan-400/40 text-cyan-200 shadow-[0_0_30px_-10px_rgba(34,211,238,0.8)]';
+    el.className = `max-w-[85vw] rounded-xl border ${tone} bg-slate-900/95 px-4 py-2.5 text-xs font-medium backdrop-blur transition-all duration-300`;
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(() => {
+      el.classList.add('opacity-0', 'translate-y-2');
+      setTimeout(() => el.remove(), 320);
+    }, 2600);
+  }
+
+  /* ---------- stats ---------- */
+  function updateStats() {
+    const tvl = locks.reduce((sum, l) => sum + l.amount * TOKENS[l.token].price, 0);
+    document.getElementById('tvl').textContent = fmtUsd(tvl);
+    document.getElementById('activeLocks').textContent = locks.length;
+    document.getElementById('lockCountBadge').textContent = locks.length + (locks.length === 1 ? ' lock' : ' locks');
+  }
+
+  /* ---------- mode / wallet ---------- */
+  function updateFormState() {
+    const blocked = mode === 'web3' && !walletConnected;
+    const form = document.getElementById('lockForm');
+    form.classList.toggle('opacity-40', blocked);
+    form.classList.toggle('pointer-events-none', blocked);
+    form.querySelectorAll('input, select, button').forEach((el) => { el.disabled = blocked; });
+  }
+
+  function setMode(next) {
+    mode = next;
+
+    document.querySelectorAll('[data-mode]').forEach((btn) => {
+      const active = btn.dataset.mode === next;
+      btn.className = active
+        ? 'rounded-full bg-gradient-to-r from-cyan-400 to-fuchsia-400 px-4 py-2 text-xs font-bold text-slate-950 shadow-[0_0_22px_-4px_rgba(34,211,238,0.95)] transition'
+        : 'rounded-full px-4 py-2 text-xs font-semibold text-slate-400 transition hover:text-slate-100';
+    });
+
+    const showPanel = mode === 'web3' && !walletConnected;
+    document.getElementById('web3Panel').classList.toggle('hidden', !showPanel);
+
+    const chip = document.getElementById('walletChip');
+    const showChip = mode === 'web3' && walletConnected;
+    chip.classList.toggle('hidden', !showChip);
+    chip.classList.toggle('flex', showChip);
+
+    updateFormState();
+    renderLocks();
+    tick();
+  }
+
+  /* ---------- render locks ---------- */
+  function renderLocks() {
+    const list = document.getElementById('locksList');
+
+    if (!locks.length) {
+      list.innerHTML = `
+        <div class="rounded-2xl border border-dashed border-white/10 bg-white/[0.015] p-10 text-center">
+          <p class="text-sm font-semibold text-slate-400">No active locks</p>
+          <p class="mt-1 text-xs text-slate-600">Create your first quantum-safe lock using the form.</p>
+        </div>`;
+      return;
+    }
+
+    list.innerHTML = locks.map((l) => {
+      const t = TOKENS[l.token];
+      const isQms = l.token === 'QMS';
+      const ring = isQms
+        ? 'ring-cyan-400/30 text-cyan-300'
+        : 'ring-fuchsia-400/30 text-fuchsia-300';
+      const unlockDate = new Date(l.unlockAt).toLocaleString('en-GB', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      });
+
+      return `
+        <div class="group relative overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4 transition hover:border-cyan-400/30 hover:bg-white/[0.05]">
+          <div class="absolute inset-y-0 left-0 w-px bg-gradient-to-b ${isQms ? 'from-cyan-400/60' : 'from-fuchsia-400/60'} via-transparent to-transparent"></div>
+
+          <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-slate-900/80 font-mono text-[10px] font-bold ring-1 ${ring}">
+              ${t.tag}
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-sm font-bold text-slate-100">${fmtNum(l.amount)} <span class="text-slate-400">${t.symbol}</span></span>
+                <span data-badge="${l.id}" class="rounded-full bg-amber-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-amber-300 ring-1 ring-amber-400/30">
+                  Locked
+                </span>
+              </div>
+
+              <div class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500">
+                <span class="font-mono text-slate-600">${l.id}</span>
+                <span class="text-slate-700">•</span>
+                <span>Unlocks in
+                  <span data-timer="${l.id}" class="font-mono font-semibold text-cyan-300">--d --h --m --s</span>
+                </span>
+              </div>
+
+              <div class="mt-0.5 font-mono text-[10px] text-slate-600">Unlock at ${unlockDate}</div>
+            </div>
+
+            <button data-withdraw="${l.id}" type="button"
+              class="w-full shrink-0 cursor-not-allowed rounded-xl bg-slate-800/70 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500 ring-1 ring-white/5 transition sm:w-auto">
+              Withdraw
+            </button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  /* ---------- live tick ---------- */
+  function tick() {
+    const nowTs = Date.now();
+
+    locks.forEach((l) => {
+      const remaining = l.unlockAt - nowTs;
+      const unlocked = remaining <= 0;
+
+      const timerEl = document.querySelector(`[data-timer="${l.id}"]`);
+      if (timerEl) {
+        timerEl.textContent = unlocked ? 'Unlocked' : formatDuration(remaining);
+        timerEl.className = unlocked
+          ? 'font-mono font-semibold text-emerald-300'
+          : 'font-mono font-semibold text-cyan-300';
+      }
+
+      const badgeEl = document.querySelector(`[data-badge="${l.id}"]`);
+      if (badgeEl) {
+        badgeEl.textContent = unlocked ? 'Unlockable' : 'Locked';
+        badgeEl.className = unlocked
+          ? 'rounded-full bg-emerald-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-emerald-300 ring-1 ring-emerald-400/40'
+          : 'rounded-full bg-amber-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-amber-300 ring-1 ring-amber-400/30';
+      }
+
+      const btn = document.querySelector(`[data-withdraw="${l.id}"]`);
+      if (btn) {
+        const canWithdraw = unlocked && !(mode === 'web3' && !walletConnected);
+        btn.disabled = !canWithdraw;
+        btn.className = canWithdraw
+          ? 'w-full shrink-0 cursor-pointer rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-950 shadow-[0_0_26px_-6px_rgba(34,211,238,0.95)] transition hover:brightness-110 active:scale-[0.98] sm:w-auto'
+          : 'w-full shrink-0 cursor-not-allowed rounded-xl bg-slate-800/70 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500 ring-1 ring-white/5 sm:w-auto';
+      }
+    });
+
+    updateStats();
+  }
+
+  /* ---------- form: amount preview ---------- */
+  const tokenSelect = document.getElementById('tokenSelect');
+  const amountInput = document.getElementById('amountInput');
+
+  function syncAmountPreview() {
+    const token = TOKENS[tokenSelect.value];
+    document.getElementById('amountSuffix').textContent = token.symbol;
+    const val = parseFloat(amountInput.value);
+    document.getElementById('amountUsd').textContent =
+      '≈ ' + fmtUsd((isFinite(val) && val > 0 ? val : 0) * token.price);
+  }
+
+  tokenSelect.addEventListener('change', syncAmountPreview);
+  amountInput.addEventListener('input', syncAmountPreview);
+
+  /* ---------- form submit ---------- */
+  document.getElementById('lockForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+
+    if (mode === 'web3' && !walletConnected) {
+      toast('Connect your wallet first', 'warn');
+      return;
+    }
+
+    const token = tokenSelect.value;
+    const amount = parseFloat(amountInput.value);
+    const days = parseInt(document.getElementById('durationSelect').value, 10);
+
+    if (!isFinite(amount) || amount <= 0) {
+      toast('Enter a valid amount', 'warn');
+      amountInput.focus();
+      return;
+    }
+
+    const id = 'LK-' + Math.floor(1000 + Math.random() * 9000);
+
+    locks.unshift({
+      id,
+      token,
+      amount,
+      createdAt: Date.now(),
+      unlockAt: Date.now() + days * DAY,
+    });
+
+    renderLocks();
+    tick();
+    syncAmountPreview();
+
+    toast(`Lock ${id} created · ${fmtNum(amount)} ${TOKENS[token].symbol} for ${days}d`);
+    amountInput.value = '';
+    syncAmountPreview();
+  });
+
+  /* ---------- withdraw (delegation) ---------- */
+  document.getElementById('locksList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-withdraw]');
+    if (!btn || btn.disabled) return;
+
+    const id = btn.dataset.withdraw;
+    const lock = locks.find((l) => l.id === id);
+    if (!lock) return;
+
+    if (Date.now() < lock.unlockAt) {
+      toast('Lock is still active', 'warn');
+      return;
+    }
+    if (mode === 'web3' && !walletConnected) {
+      toast('Connect your wallet to withdraw', 'warn');
+      return;
+    }
+
+    locks = locks.filter((l) => l.id !== id);
+    renderLocks();
+    tick();
+    toast(`Withdrawn ${fmtNum(lock.amount)} ${TOKENS[lock.token].symbol}`);
+  });
+
+  /* ---------- mode buttons ---------- */
+  document.getElementById('modeToggle').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mode]');
+    if (!btn) return;
+    setMode(btn.dataset.mode);
+  });
+
+  /* ---------- connect wallet (demo) ---------- */
+  document.getElementById('connectBtn').addEventListener('click', () => {
+    walletConnected = true;
+    document.getElementById('walletAddress').textContent = shortAddr(DEMO_WALLET);
+    setMode('web3');
+    toast('Wallet connected · QMS Testnet (19480)');
+  });
+
+  /* ---------- init ---------- */
+  setMode('demo');
+  syncAmountPreview();
+  updateStats();
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>
